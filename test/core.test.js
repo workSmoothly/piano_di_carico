@@ -214,5 +214,46 @@ function time(fn) { const t = Date.now(); const r = fn(); return [r, Date.now() 
   check('parseTable: senza colonna "Può stare sopra" vale sì', p3.rows[0].stack === false && p3.rows[0].top === true);
 }
 
-console.log('\n' + pass + ' ok, ' + fail + ' falliti');
-process.exit(fail ? 1 : 0);
+// 15. Sito pubblicato su GitHub Pages (serve internet; per saltarlo: SKIP_SITE=1)
+const SITE = 'https://worksmoothly.github.io/piano_di_carico/';
+async function siteChecks() {
+  if (process.env.SKIP_SITE) { console.log('--   sito: saltato (SKIP_SITE)'); return; }
+  const get = async (url) => {
+    const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+    return { status: r.status, type: r.headers.get('content-type') || '', text: await r.text() };
+  };
+  let page;
+  try { page = await get(SITE + '?t=' + Date.now()); }
+  catch (e) { check('sito: raggiungibile', false, e.message + ' (senza internet usa SKIP_SITE=1)'); return; }
+  check('sito: risponde 200 con una pagina HTML', page.status === 200 && page.type.includes('text/html'), page.status + ' ' + page.type);
+  const ver = (s) => (s.match(/const APP_VERSION='([^']+)'/) || [])[1];
+  const live = ver(page.text), local = ver(html);
+  check('sito: APP_VERSION presente', !!live);
+  if (live !== local) console.log('WARN sito: versione online ' + live + ', locale ' + local + ' (modifiche non ancora pubblicate?)');
+  // Le librerie da CDN devono rispondere
+  const libs = [...page.text.matchAll(/<script src="(https:[^"]+)"/g)].map(x => x[1]);
+  check('sito: librerie esterne trovate (three.js, xlsx)', libs.some(u => /three/.test(u)) && libs.some(u => /xlsx/.test(u)), libs.join(', '));
+  for (const u of libs) {
+    let st = 0;
+    try { st = (await fetch(u, { method: 'HEAD', signal: AbortSignal.timeout(15000) })).status; } catch (e) {}
+    check('sito: libreria raggiungibile ' + u.split('/').slice(-2).join('/'), st === 200, 'stato ' + st);
+  }
+  // Il blocco CORE online deve funzionare
+  const cm = page.text.match(/\/\/ =+ CORE-START[\s\S]*?\/\/ =+ CORE-END =+/);
+  check('sito: blocco CORE presente', !!cm);
+  if (!cm) return;
+  try {
+    const L = {};
+    vm.createContext(L);
+    vm.runInContext(cm[0] + '\n;Object.assign(this,{DEFAULT_CONTAINERS,DEFAULT_OPTS,expandRows,autoPlan,analyze});', L);
+    const cs = JSON.parse(JSON.stringify(L.DEFAULT_CONTAINERS)), o = { ...L.DEFAULT_OPTS, timeLimit: 0 };
+    const s = L.autoPlan(L.expandRows([{ code: 'EUR', l: 120, w: 80, h: 150, kg: 300, qty: 11, stack: false }]), cs, o)[0];
+    check('sito: il calcolo online mette 11 europallet in un 20\' senza errori',
+      s.fit && s.conts.length === 1 && cs[s.conts[0].ci].name === "20' Standard" && s.conts.every(k => L.analyze(k.boxes, cs[k.ci], o).errs.size === 0));
+  } catch (e) { check('sito: il calcolo online funziona', false, e.message); }
+}
+
+siteChecks().then(() => {
+  console.log('\n' + pass + ' ok, ' + fail + ' falliti');
+  process.exit(fail ? 1 : 0);
+});

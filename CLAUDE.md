@@ -98,6 +98,7 @@ La logica di calcolo è tra i commenti `CORE-START` e `CORE-END`. È fatta di fu
   - Il peso massimo è rispettato; `maxCont` e `altGap` funzionano; al massimo 3 soluzioni.
   - I container preferiti vengono scelti prima; la ricerca migliore trova un container più piccolo della ricerca veloce, in meno di 10 s.
   - I piani automatici hanno `analyze(...).errs.size === 0` in ogni container.
+  - Il sito su GitHub Pages (`https://worksmoothly.github.io/piano_di_carico/`) risponde, le librerie da CDN si scaricano e il blocco CORE online calcola bene un carico semplice. Se la versione online è diversa da quella locale stampa solo un avviso (`WARN`). Serve internet; senza internet: `wsl env SKIP_SITE=1 node test/core.test.js`.
   Aggiungi un caso a questo file per ogni nuova regola o correzione.
 - **Confronto tra i metodi:** `wsl node test/compare.js` prova `autoPlan` e `autoPlanCost` su 13 carichi diversi e stampa container, costo, colli fuori e tempi (dura qualche minuto).
 - **Interfaccia:** apri `index.html` nel browser. Il tasto "Carica esempio" carica dati di prova.
